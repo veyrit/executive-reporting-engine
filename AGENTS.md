@@ -1,11 +1,13 @@
 # Executive reporting engine
 
-The runtime uses CPython 3.13 and its standard library. Invoke `python3.13 -B -m exec_report` from a trusted source checkout or use the wheel's `exec-report` command. All four input/output paths are explicit.
+The runtime uses CPython 3.13 and its standard library. Invoke `python3.13 -B -m exec_report` from a trusted source checkout or use the wheel's `exec-report` command. The build commands take explicit policy, ledger, budget and output paths.
 
 ```sh
 exec-report validate-policy --policy policy.json
 exec-report reconcile --policy policy.json --ledger ledger.csv --budget budget.csv --out json-pack
-exec-report build-xlsx --policy policy.json --ledger ledger.csv --budget budget.csv --out board-pack
+exec-report build-xlsx --policy policy.json --ledger ledger.csv --budget budget.csv --out workbook-pack
+exec-report build-pack --policy policy.json --ledger ledger.csv --budget budget.csv --out board-pack
+exec-report verify-pack --pack-dir board-pack --policy policy.json
 ```
 
 ## Input contract
@@ -30,9 +32,17 @@ The cross-foot check runs before returning the summary. For each of the seven he
 
 `verify_xlsx_bytes` checks the closed nine-part OpenXML package, internal workbook relationships, bounded XML, cell coordinates, types and text before reconstructing the summary from worksheet values. It checks statement identities, account and dimension totals, variance calculations, margins and agreement between alert flags and the material-variance table. The policy supplies the materiality thresholds. Passing the reconciliation summary also checks those policy decisions, metadata and ordering against the inputs. The CLI requires that comparison to succeed before opening a staging directory.
 
+## Board report and pack verification
+
+`build-pack` adds `executive-pack.pdf` to the workbook, summary and receipt. The landscape PDF opens with four KPIs, the headline statement, margins and a vector budget-variance chart. Later pages carry every segment, region, account and material alert. Base-14 fonts display printable ASCII directly. A Unicode character outside printable ASCII appears as a visible `\uXXXX` or `\UXXXXXXXX` escape, and a literal backslash is doubled. This convention preserves labels across viewers and lets the reader recover their original spelling.
+
+The PDF reader follows the byte offsets in the cross-reference table and validates the page tree, resources, uncompressed stream lengths and visible drawing commands. It reconstructs the report from page text, checks the chart and scorecards, and verifies the financial identities against the values on those pages. Both document readers must reproduce the reconciled summary before publication.
+
+`verify-pack --pack-dir DIR` opens the pack with directory-relative descriptors and checks its exact four filenames, ownership, modes and link counts. It bounds each read, validates the receipt and JSON summary, hashes the three artifacts, and compares the independent PDF and workbook reconstructions with the JSON. Supplying `--policy` also binds the observed policy bytes and canonical identity, compares metadata and dimension definitions, and recomputes materiality using the policy thresholds. The verification receipt includes the page count, artifact digests and whether the policy was supplied. Ledger and budget fingerprints identify the source snapshots recorded at publication.
+
 ## Publication and operator boundary
 
-`publish.py` walks the output parent with directory descriptors and `O_NOFOLLOW`. It stages the canonical ASCII JSON summary and receipt with a final newline, alongside the workbook when requested. The receipt binds each artifact by name, byte count and SHA-256. Staging uses mode 0700 directories and exclusive, single-link, mode 0600 files. It re-reads each source under its original byte cap and compares length and SHA-256. A fresh directory descriptor is used to verify the exact inventory, file properties and contents. After file and directory fsyncs, Linux `renameat2(RENAME_NOREPLACE)` publishes the directory and the publisher fsyncs its parent. Choose a fresh output name on a local Linux x86_64 or aarch64 filesystem supporting these operations.
+`publish.py` walks the output parent with directory descriptors and `O_NOFOLLOW`. It stages the canonical ASCII JSON summary and receipt with a final newline, alongside the requested workbook and PDF. The receipt binds each artifact by name, byte count and SHA-256. Staging uses mode 0700 directories and exclusive, single-link, mode 0600 files. It re-reads each source under its original byte cap and compares length and SHA-256. A fresh directory descriptor is used to verify the exact inventory, file properties and contents. After file and directory fsyncs, Linux `renameat2(RENAME_NOREPLACE)` publishes the directory and the publisher fsyncs its parent. Choose a fresh output name on a local Linux x86_64 or aarch64 filesystem supporting these operations.
 
 The operator controls the policy, currency and category assignments, source parents, and the output filesystem. Keep source contents and names stable through publication. The three separate reads and rechecks do not constitute a transactional snapshot of an external system. Keep the destination parent protected from other writers, including processes running under the same UID. Protect receipts alongside their source records. The receipt binds the observed bytes and counts and contains no transaction detail or memo text.
 
@@ -40,4 +50,4 @@ The operator controls the policy, currency and category assignments, source pare
 
 Run `python3.13 -I -B scripts/verify_candidate.py`. Its private 0700 workspace under `/tmp` contains the test inputs, mutation copies, two wheel builds, a pip-free venv and the atomic candidate report. The gate prints its measurements before removing the workspace. The mutation runner requires assertion failures and zero errors, with clean suite controls on both sides.
 
-Use canonical sorted ASCII JSON, deterministic array order and SHA-256 over the resulting bytes. Normalize wheel entries to ZIP_STORED, the 1980-01-01 epoch and regular-file mode 0644, with RECORD last. Verify source and installed CLI output bytes on the same fixture. Gate both a 0022 working tree and a staged-index export under 0002 for Debian-style 0664 files and 0775 directories. Exclude clocks, directory enumeration order and system-dependent compression bytes from reproducibility pins. The workbook uses ZIP_STORED with fixed member order, timestamps and permissions. Candidate runs compare the source and installed wheel for both publication commands and pin the fixture workbook, JSON summary, reconciliation receipt and wheel digests. See STATE.md for the candidate counts and pins.
+Use canonical sorted ASCII JSON, deterministic array order and SHA-256 over the resulting bytes. Normalize wheel entries to ZIP_STORED, the 1980-01-01 epoch and regular-file mode 0644, with RECORD last. Verify source and installed CLI output bytes on the same fixture. Gate both a 0022 working tree and a staged-index export under 0002 for Debian-style 0664 files and 0775 directories. Exclude clocks, directory enumeration order and system-dependent compression bytes from reproducibility pins. The workbook uses ZIP_STORED with fixed member order, timestamps and permissions. The PDF uses integer geometry, fixed font resources and an offset table derived from the emitted bytes. Candidate runs compare source and installed CLI outputs for all five commands. Pins cover the wheel, PDF, workbook, JSON summary and each of the three publication receipts. See STATE.md for the candidate counts and pins.

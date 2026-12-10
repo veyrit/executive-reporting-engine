@@ -48,11 +48,11 @@ def verify(work):
 
     unit = gate("unittest", "-m", "unittest", "discover", "-s", "tests", "-t", ".")
     tests = re.search(r"^Ran (\d+) tests in ", unit, re.MULTILINE)
-    if tests is None or int(tests[1]) < 263 or unit.splitlines()[-1] != "OK":
+    if tests is None or int(tests[1]) < 341 or unit.splitlines()[-1] != "OK":
         raise SystemExit("incomplete unit suite")
     output = gate("mutations", "scripts/verify_mutations.py")
     killed = re.search(r"^MUTATIONS PASS (\d+)/(\d+); clean controls passed before and after$", output, re.MULTILINE)
-    if killed is None or killed[1] != killed[2] or int(killed[2]) < 102:
+    if killed is None or killed[1] != killed[2] or int(killed[2]) < 148:
         raise SystemExit("incomplete mutation gate")
     wheel = gate("wheel", "scripts/verify_wheel.py")
     def digest(label):
@@ -60,9 +60,13 @@ def verify(work):
         if len(hits) != 1:
             raise SystemExit(f"missing {label} digest")
         return hits[0]
-    report = {"tests": int(tests[1]), "mutations": int(killed[2]), "wheel_sha256": digest("WHEEL"),
+    pages = re.findall(r"^PDF PAGES ([0-9]+)$", wheel, re.MULTILINE)
+    if len(pages) != 1 or int(pages[0]) < 2:
+        raise SystemExit("missing multi-page PDF measurement")
+    report = {"pdf_pages": int(pages[0]), "tests": int(tests[1]), "mutations": int(killed[2]), "wheel_sha256": digest("WHEEL"),
               "summary_sha256": digest("SUMMARY"), "xlsx_sha256": digest("XLSX"),
               "reconcile_receipt_sha256": digest("RECEIPT"), "xlsx_receipt_sha256": digest("PACK_RECEIPT"),
+              "pdf_sha256": digest("PDF"), "full_receipt_sha256": digest("FULL_RECEIPT"),
               "stage_wall_seconds": times,
               "gate_wall_seconds": round(time.monotonic() - started, 3)}
     pending = work / "candidate.json.tmp"

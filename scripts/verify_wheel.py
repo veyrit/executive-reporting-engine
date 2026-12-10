@@ -17,16 +17,21 @@ from zipfile import ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from exec_report.pdf_pack import pdf_page_count
 from exec_report.xlsx_pack import verify_xlsx_bytes
 from tests.fixtures import write_fixture
 
 FILENAME = "executive_reporting_engine-1.0.0-py3-none-any.whl"
 INFO = "executive_reporting_engine-1.0.0.dist-info/"
-MODULES = {"__init__", "__main__", "cli", "ledger", "policy", "publish", "reconcile", "xlsx_pack"}
-WHEEL_SHA256 = "c4528c19489fb28bcbd694461d07c6e39b7fede79ba5a3518026eb0951f5388c"
+MODULES = {"__init__", "__main__", "cli", "ledger", "pdf_pack", "policy", "publish", "reconcile",
+           "verify_pack", "xlsx_pack"}
+WHEEL_SHA256 = "1ba586374632ea327feda26cacbcbc971815a5af5d103b8589ec0376ece1001b"
 SUMMARY_SHA256 = "532026a31d09e228064d0c14c817461cfcd8659571a98c91dd81f1d6c24cab26"
 RECEIPT_SHA256 = "9f74bcb81f63ba139c595d8bad4080a2e0a98327b83f66ab725ac18ba5623d38"
 XLSX_SHA256 = "40dca2764182b74d0a5319b3fd4f8167c33897dd8f4e7b20a4643edc763d267a"
+XLSX_RECEIPT_SHA256 = "6a1a95e855df763a417563ff15eb212f924065be471f6c7dbe23507889858a22"
+PDF_SHA256 = "76bf5385ae5693326fbeca5170bf17f4caf4cac3788b35f14472650a629f2695"
+FULL_RECEIPT_SHA256 = "9ceb53a14f1a06d52619721675382f5b02e704afc13891125ccf214715d3502c"
 
 
 def require(condition, message):
@@ -155,7 +160,27 @@ def exercise(work, command, env):
     require(json.loads(pack_receipt) == original_receipt, "workbook receipt binding")
     require(json.loads(pack_stdout) == (cli | {"xlsx_sha256": sha(workbook),
                                                "receipt_sha256": sha(pack_receipt)}), "workbook CLI receipt")
-    return validated, stdout, summary, receipt, workbook, pack_receipt, pack_stdout
+    require(sha(pack_receipt) == XLSX_RECEIPT_SHA256, "Step 2 receipt pin mismatch")
+    full = work / "full-pack"
+    full_stdout = run([*command, "build-pack", "--policy", policy, "--ledger", ledger,
+                       "--budget", budget, "--out", full], work, env)
+    verify_stdout = run([*command, "verify-pack", "--pack-dir", full, "--policy", policy], work, env)
+    require({p.name for p in full.iterdir()} ==
+            {"summary.json", "receipt.json", "executive-pack.xlsx", "executive-pack.pdf"}, "full pack inventory")
+    require((full / "summary.json").read_bytes() == summary and
+            (full / "executive-pack.xlsx").read_bytes() == workbook, "full pack summary or workbook drift")
+    pdf = (full / "executive-pack.pdf").read_bytes()
+    full_receipt = (full / "receipt.json").read_bytes()
+    original_receipt["artifacts"]["executive-pack.pdf"] = {"bytes": len(pdf), "sha256": sha(pdf)}
+    require(json.loads(full_receipt) == original_receipt, "full pack receipt binding")
+    expected_build = json.loads(pack_stdout) | {"pdf_sha256": sha(pdf), "receipt_sha256": sha(full_receipt)}
+    require(json.loads(full_stdout) == expected_build, "full pack CLI receipt")
+    expected_verify = dict(expected_build, artifacts_verified=3, pdf_pages=pdf_page_count(pdf), policy_bound=True)
+    del expected_verify["ledger_rows"]
+    require(json.loads(verify_stdout) == expected_verify, "full pack verification receipt")
+    return {"validation": validated, "reconciliation": stdout, "summary": summary, "receipt": receipt,
+            "workbook": workbook, "xlsx_receipt": pack_receipt, "build_xlsx": pack_stdout,
+            "pdf": pdf, "full_receipt": full_receipt, "build_pack": full_stdout, "verify_pack": verify_stdout}
 
 
 def main():
@@ -177,15 +202,23 @@ def main():
             directory.mkdir(mode=0o700)
             results.append(exercise(directory, command, env))
         require(results[0] == results[1], "source and installed outputs differ")
-        summary_digest = sha(results[0][2])
+        outputs = results[0]
+        summary_digest = sha(outputs["summary"])
         wheel_digest = sha(raw)
         require(summary_digest == SUMMARY_SHA256, f"summary pin mismatch: {summary_digest}")
         require(wheel_digest == WHEEL_SHA256, f"wheel pin mismatch: {wheel_digest}")
-        xlsx_digest = sha(results[0][4])
+        xlsx_digest = sha(outputs["workbook"])
         require(xlsx_digest == XLSX_SHA256, f"XLSX pin mismatch: {xlsx_digest}")
+        pdf_digest = sha(outputs["pdf"])
+        full_receipt_digest = sha(outputs["full_receipt"])
+        require(pdf_digest == PDF_SHA256, f"PDF pin mismatch: {pdf_digest}")
+        require(full_receipt_digest == FULL_RECEIPT_SHA256, f"full receipt pin mismatch: {full_receipt_digest}")
+        print("PDF PASS", pdf_digest)
+        print("FULL_RECEIPT PASS", full_receipt_digest)
+        print("PDF PAGES", json.loads(outputs["verify_pack"])["pdf_pages"])
         print("XLSX PASS", xlsx_digest)
-        print("RECEIPT PASS", sha(results[0][3]))
-        print("PACK_RECEIPT PASS", sha(results[0][5]))
+        print("RECEIPT PASS", sha(outputs["receipt"]))
+        print("PACK_RECEIPT PASS", sha(outputs["xlsx_receipt"]))
         print("SUMMARY PASS", summary_digest)
         print("WHEEL PASS", wheel_digest)
 

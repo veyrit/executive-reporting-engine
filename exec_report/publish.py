@@ -21,6 +21,7 @@ class PublishError(ValueError):
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 _WRITE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+_REPORT_STEMS = {"executive-pack.xlsx": "xlsx", "executive-pack.pdf": "pdf"}
 _INPUTS = ("policy", "ledger", "budget")
 _COUNTS = {"ledger_rows", "current_period_rows", "prior_period_rows", "budget_rows",
            "material_variance_alerts"}
@@ -191,7 +192,7 @@ def publish_directory(out, summary, sources, counts, *, extra_artifacts=None):
                 raise PublishError("INVALID_ARTIFACT: reserved filename")
             if not isinstance(data, bytes):
                 raise PublishError("INVALID_ARTIFACT: bytes required")
-            stem = "xlsx" if name == "executive-pack.xlsx" else Path(name).stem.replace("-", "_")
+            stem = _REPORT_STEMS.get(name, Path(name).stem.replace("-", "_"))
             key = f"{stem}_sha256"
             if key in digest_keys:
                 raise PublishError("INVALID_ARTIFACT: ambiguous digest key")

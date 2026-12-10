@@ -205,3 +205,114 @@ class CliTests(unittest.TestCase):
         self.ledger.unlink()
         self.command(*self.xlsx_args(), rc=2)
         self.assertFalse(self.out.exists())
+
+    def full_args(self):
+        return ("build-pack", *self.xlsx_args()[1:])
+
+    def test_full_pack_receipts_and_modes(self):
+        from exec_report.pdf_pack import pdf_page_count, verify_pdf_bytes
+
+        built = self.command(*self.full_args())
+        self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o700)
+        names = {"summary": "summary.json", "receipt": "receipt.json",
+                 "pdf": "executive-pack.pdf", "xlsx": "executive-pack.xlsx"}
+        self.assertEqual({p.name for p in self.out.iterdir()}, set(names.values()))
+        summary = json.loads((self.out / "summary.json").read_bytes())
+        pdf = (self.out / "executive-pack.pdf").read_bytes()
+        self.assertEqual(verify_pdf_bytes(pdf), summary)
+        pages = pdf_page_count(pdf)
+        self.assertGreaterEqual(pages, 2)
+        receipt = {"current_net_revenue_cents": 155500, "current_operating_income_cents": 65497,
+                   "report_id": "board", "policy_sha256": summary["policy_sha256"],
+                   "material_variance_alerts": 29}
+        for key, filename in names.items():
+            path = self.out / filename
+            self.assertEqual((stat.S_IMODE(path.stat().st_mode), path.stat().st_nlink), (0o600, 1))
+            receipt[key + "_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertEqual(built, dict(receipt, ledger_rows=9))
+        expected = dict(receipt, pdf_pages=pages, artifacts_verified=3)
+        for options, bound in (((), False), (("--policy", self.policy), True)):
+            with self.subTest(bound=bound):
+                verified = self.command("verify-pack", "--pack-dir", self.out, *options)
+                self.assertEqual(verified, dict(expected, policy_bound=bound))
+
+    def test_full_pack_round_trips_policy_labels(self):
+        from exec_report.pdf_pack import verify_pdf_bytes
+
+        policy = json.loads(self.policy.read_bytes())
+        policy["title"] = r"Quarterly (Δ) /URI review for \u0394 and 🧮"
+        policy["accounts"][0]["label"] = "Page 1 of 2"
+        self.policy.write_text(json.dumps(policy), encoding="utf-8")
+        built = self.command(*self.full_args())
+        pdf = (self.out / "executive-pack.pdf").read_bytes()
+        read_back = verify_pdf_bytes(pdf)
+        self.assertEqual(read_back["title"], policy["title"])
+        self.assertEqual(read_back["by_account"][0]["label"], policy["accounts"][0]["label"])
+        verified = self.command("verify-pack", "--pack-dir", self.out, "--policy", self.policy)
+        self.assertEqual(verified["pdf_sha256"], built["pdf_sha256"])
+        self.assertTrue(verified["policy_bound"])
+
+    def test_full_pack_umasks(self):
+        first = self.command(*self.full_args(), mask=0o022)
+        before = {p.name: p.read_bytes() for p in self.out.iterdir()}
+        for path in (self.policy, self.ledger, self.budget):
+            path.chmod(0o664)
+        self.out = self.root / "second"
+        self.assertEqual(self.command(*self.full_args(), mask=0o002), first)
+        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, before)
+
+    def test_full_pack_existing_destination(self):
+        self.out.mkdir()
+        before = self.out.stat()
+        self.assertIn(b"OUTPUT_EXISTS", self.command(*self.full_args(), rc=2))
+        self.assertEqual(self.out.stat().st_ino, before.st_ino)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual(list(self.root.glob(".stage-*")), [])
+
+    def test_full_pack_both_readers_before_staging(self):
+        from exec_report import cli
+
+        for kind in ("xlsx", "pdf"):
+            with (self.subTest(kind=kind),
+                  patch.object(cli, "render_" + kind, return_value=b"invalid"),
+                  patch.object(cli, "publish_directory") as publisher,
+                  patch.object(cli, "verify_" + kind + "_bytes",
+                               wraps=getattr(cli, "verify_" + kind + "_bytes")) as reader,
+                  redirect_stderr(StringIO()) as errors, redirect_stdout(StringIO()) as output):
+                self.assertEqual(cli.main(self.full_args()), 2)
+                reader.assert_called_once()
+                self.assertEqual(len(reader.call_args.args), 2)
+                self.assertEqual(reader.call_args.args[0], b"invalid")
+                self.assertEqual(reader.call_args.args[1]["report_id"], "board")
+                publisher.assert_not_called()
+                self.assertEqual(output.getvalue(), "")
+                self.assertEqual(len(errors.getvalue().splitlines()), 1)
+                self.assertFalse(self.out.exists())
+
+    def test_verify_pack_rejects_workbook_only(self):
+        self.command(*self.xlsx_args())
+        self.command("verify-pack", "--pack-dir", self.out, rc=2)
+        self.assertEqual(len(list(self.out.iterdir())), 3)
+
+    def test_verify_pack_checks_policy_and_artifact_integrity(self):
+        self.command(*self.full_args())
+        policy = json.loads(self.policy.read_bytes())
+        policy["variance_alert_bps"] += 1
+        self.policy.write_text(json.dumps(policy))
+        self.command("verify-pack", "--pack-dir", self.out, "--policy", self.policy, rc=2)
+        self.assertFalse(self.command("verify-pack", "--pack-dir", self.out)["policy_bound"])
+        (self.out / "executive-pack.pdf").write_bytes(b"changed")
+        self.command("verify-pack", "--pack-dir", self.out, rc=2)
+
+
+MUTATIONS = [
+    ("cli", "tests.test_cli.CliTests.test_full_pack_both_readers_before_staging",
+     "        verify_xlsx_bytes(workbook, summary)",
+     '        if args.command == "build-xlsx":\n            verify_xlsx_bytes(workbook, summary)'),
+    ("cli", "tests.test_cli.CliTests.test_full_pack_both_readers_before_staging",
+     "            verify_pdf_bytes(pdf, summary)", "            pass"),
+    ("cli", "tests.test_cli.CliTests.test_full_pack_both_readers_before_staging",
+     "verify_pdf_bytes(pdf, summary)", "verify_pdf_bytes(pdf)"),
+    ("cli", "tests.test_cli.CliTests.test_verify_pack_checks_policy_and_artifact_integrity",
+     "return verify_pack_directory(args.pack_dir, args.policy)", "return verify_pack_directory(args.pack_dir)"),
+]

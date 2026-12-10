@@ -3,9 +3,11 @@ import argparse
 import sys
 
 from .ledger import LedgerError, load_budget, load_ledger
+from .pdf_pack import PdfError, render_pdf, verify_pdf_bytes
 from .policy import POLICY_MAX_BYTES, PolicyError, canonical, load_policy
 from .publish import PublishError, publish_directory
 from .reconcile import ReconciliationError, reconcile
+from .verify_pack import PackVerifyError, verify_pack_directory
 from .xlsx_pack import XlsxError, render_xlsx, verify_xlsx_bytes
 
 
@@ -19,7 +21,10 @@ def parser():
     commands = root.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate-policy", allow_abbrev=False)
     validate.add_argument("--policy", required=True)
-    for name in ("reconcile", "build-xlsx"):
+    verify = commands.add_parser("verify-pack", allow_abbrev=False)
+    verify.add_argument("--pack-dir", required=True)
+    verify.add_argument("--policy")
+    for name in ("reconcile", "build-xlsx", "build-pack"):
         build = commands.add_parser(name, allow_abbrev=False)
         for option in ("--policy", "--ledger", "--budget", "--out"):
             build.add_argument(option, required=True)
@@ -27,6 +32,8 @@ def parser():
 
 
 def execute(args):
+    if args.command == "verify-pack":
+        return verify_pack_directory(args.pack_dir, args.policy)
     policy = load_policy(args.policy)
     if args.command == "validate-policy":
         return {
@@ -53,10 +60,14 @@ def execute(args):
     }
     actual = {row["code"]: row["current_actual_cents"] for row in summary["headline"]["lines"]}
     extra_artifacts = None
-    if args.command == "build-xlsx":
+    if args.command in ("build-xlsx", "build-pack"):
         workbook = render_xlsx(summary)
         verify_xlsx_bytes(workbook, summary)
         extra_artifacts = {"executive-pack.xlsx": workbook}
+        if args.command == "build-pack":
+            pdf = render_pdf(summary)
+            verify_pdf_bytes(pdf, summary)
+            extra_artifacts["executive-pack.pdf"] = pdf
     published = publish_directory(args.out, summary, sources, counts, extra_artifacts=extra_artifacts)
     return {
         "current_net_revenue_cents": actual["net_revenue"],
@@ -70,7 +81,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         result = execute(args)
-    except (PolicyError, LedgerError, ReconciliationError, PublishError, XlsxError) as exc:
+    except (PolicyError, LedgerError, ReconciliationError, PublishError, XlsxError, PdfError, PackVerifyError) as exc:
         print(f"exec-report: {exc}", file=sys.stderr)
         return 2
     except OSError:

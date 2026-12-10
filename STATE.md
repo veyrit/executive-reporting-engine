@@ -4,21 +4,27 @@
 
 Step 1 was committed as `422a633376c5729bece2b9e61d94ac5cd02a93be` (tree `e621c97e4ce684b7ac15ddee81bcbf9bc123626b`). Its 202 unit tests and 67 targeted mutations cover policy and CSV admission, cross-footed integer-cent reconciliation and atomic publication of the two-file JSON pack.
 
-## Step 2 Staged Candidate
+Step 2 was committed as `333681f4b665d75bb63d2c3beeb3e21359db2657` (tree `5b4ef609e71236bc2ed6a179f77ac422607c8166`). It added the deterministic four-sheet executive workbook, independent XML read-back and `build-xlsx` publication. Its baseline contains 263 unit tests and 109 targeted mutations.
 
-The four-sheet `executive-pack.xlsx` carries the headline, segment, region and account views in a deterministic ZIP_STORED archive. The reader reconstructs the summary from the workbook. It checks the package inventory and internal relationships, the cell representation and financial identities, including both variance calculations, margins and the ordered alert table. `build-xlsx` compares the reconstruction with the reconciliation result before staging all three files. The two-file `reconcile` pack retains its original fixture digests.
+## Step 3 Staged Candidate
 
-The candidate has 263 unit tests and 109 targeted mutations. Source and installed-wheel CLI exercises use four accounts, two segments and two regions. Nine ledger rows and seven budget rows yield current net revenue of 155,500 cents, current operating income of 65,497 cents and 29 material alerts.
+The PDF 1.4 board report presents the executive scorecard, seven-line P&L, margins and budget-variance chart on its first page. Paginated detail carries the full dimensional statements, accounts and alert table. The PDF reader checks byte offsets, page references, stream lengths and visible drawing instructions, then reconciles the values recovered from page text. `build-pack` verifies the PDF and workbook against the same summary before atomically publishing all four files.
+
+`verify-pack` requires an owned 0700 pack directory and four owned, single-link 0600 files. It verifies the receipt bindings, financial calculations, and full PDF/XLSX/JSON equality. The optional policy binds the original policy bytes, checks the declared metadata and dimensions, and independently determines the material alert flags.
+
+The candidate contains 341 unit tests and 168 targeted mutations. The source and installed wheel fixture produces 5 PDF pages. Its nine ledger rows and seven budget rows yield 155,500 cents of current net revenue, 65,497 cents of current operating income and 29 material alerts. The maximum-dimension test round-trips all 359 possible alerts with 16 segments, 16 regions and 128 accounts.
 
 | Fixture artifact | SHA-256 |
 |---|---|
-| Stored wheel | `c4528c19489fb28bcbd694461d07c6e39b7fede79ba5a3518026eb0951f5388c` |
-| summary.json (both commands) | `532026a31d09e228064d0c14c817461cfcd8659571a98c91dd81f1d6c24cab26` |
+| Stored wheel | `1ba586374632ea327feda26cacbcbc971815a5af5d103b8589ec0376ece1001b` |
+| summary.json (all builds) | `532026a31d09e228064d0c14c817461cfcd8659571a98c91dd81f1d6c24cab26` |
 | receipt.json (reconcile) | `9f74bcb81f63ba139c595d8bad4080a2e0a98327b83f66ab725ac18ba5623d38` |
 | executive-pack.xlsx | `40dca2764182b74d0a5319b3fd4f8167c33897dd8f4e7b20a4643edc763d267a` |
 | receipt.json (build-xlsx) | `6a1a95e855df763a417563ff15eb212f924065be471f6c7dbe23507889858a22` |
+| executive-pack.pdf | `76bf5385ae5693326fbeca5170bf17f4caf4cac3788b35f14472650a629f2695` |
+| receipt.json (build-pack) | `9ceb53a14f1a06d52619721675382f5b02e704afc13891125ccf214715d3502c` |
 
-The staged Step 2 candidate awaits independent read-only agy Auditor review.
+The staged Step 3 candidate awaits independent read-only agy Auditor review.
 
 ## Known Edge Cases
 
@@ -31,7 +37,7 @@ The staged Step 2 candidate awaits independent read-only agy Auditor review.
 
 ## Exact Next Atomic Step
 
-After Step 2 review and acceptance, implement Step 3 — deterministic pure-stdlib multi-page vector PDF 1.4 board report, cross-artifact PDF/XLSX/JSON consistency gate, `build-pack` and closed-directory `verify-pack` CLI.
+After Step 3 review and acceptance, implement Step 4 — the 50,000-row synthetic ledger stress oracle, seeded property suite, three-trial benchmark, generated `docs/architecture.svg`, case-study `README.md`, `docs/CLAIMS.md` and release candidate bundle.
 
 ## Six-step trajectory
 
