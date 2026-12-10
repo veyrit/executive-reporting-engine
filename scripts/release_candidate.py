@@ -18,7 +18,7 @@ from exec_report.publish import _DIR_FLAGS, _fingerprint, _parent, _rename_new, 
 from exec_report.verify_pack import _read_file, _same_snapshot
 from scripts import architecture, build_wheel, demo, evidence_png
 
-MANIFEST_SHA256 = "eea8e7c417ffbff4e9aefd7346a19155e26b656efd68ec006d3956dbd3fbf2ce"
+MANIFEST_SHA256 = "d1a41e8725ad1fc7c0c4b553a151c89ada1ee66631a41b9ca60eaeaef1d810f7"
 BEFORE_PNG_SHA256 = "b3e2fb57857ffcf692a99b2599204e0daa99fedd40e411805e6448aedf2b953e"
 AFTER_PNG_SHA256 = "75b854f111d47802c60b51a570d639599eb6d7603456f5d076276bd0f7cbe310"
 DIRECTORIES = ("docs", "before", "after")
@@ -77,21 +77,23 @@ def verify_tree(root_fd, expected=None):
     """Read only allowlisted names and bind each observed inode to its final name."""
     with ExitStack() as opened:
         root_info = _directory_info(root_fd)
-        _inventory(root_fd, {build_wheel.FILENAME, "manifest.json", "SHA256SUMS", *DIRECTORIES})
+        inventories = {"": {build_wheel.FILENAME, "manifest.json", "SHA256SUMS", *DIRECTORIES}}
+        _inventory(root_fd, inventories[""])
         dirs = {"": root_fd}
-        snapshots = []
+        snapshots = {}
         for name in DIRECTORIES:
             fd = os.open(name, _DIR_FLAGS, dir_fd=root_fd)
             opened.callback(os.close, fd)
-            snapshots.append((root_fd, name, _directory_info(fd)))
-            _inventory(fd, {path.split("/")[1] for path in PAYLOAD_LIMITS if path.startswith(name + "/")})
+            snapshots[root_fd, name] = _directory_info(fd)
+            inventories[name] = {path.split("/")[1] for path in PAYLOAD_LIMITS if path.startswith(name + "/")}
+            _inventory(fd, inventories[name])
             dirs[name] = fd
 
         records, indexes = {}, {}
         for path, limit in FILE_LIMITS.items():
             directory, _, name = path.rpartition("/")
             data, before = _read_file(dirs[directory], name, limit)
-            snapshots.append((dirs[directory], name, before))
+            snapshots[dirs[directory], name] = before
             if path in PAYLOAD_LIMITS:
                 records[path] = _fingerprint(data)
             else:
@@ -106,10 +108,39 @@ def verify_tree(root_fd, expected=None):
         _require(expected is None or digest == expected, "requested manifest pin mismatch")
         _require(indexes["SHA256SUMS"] == _sums(records, digest), "SHA256SUMS differs")
 
-        for parent_fd, name, before in snapshots:
-            after = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
-            _require(_same_snapshot(before, after), "release file or directory changed during verification")
-        _require(_same_snapshot(root_info, os.fstat(root_fd)), "release directory changed during verification")
+        fresh_dirs = {}
+        for directory, original in dirs.items():
+            fresh = os.open(".", _DIR_FLAGS, dir_fd=original)
+            opened.callback(os.close, fresh)
+            fresh_dirs[directory] = fresh
+
+        # Same-tick writes can leave both timestamps and the file size unchanged.
+        file_changed = "release file or directory changed during verification"
+        directory_changed = "release directory changed during verification"
+        for path, limit in FILE_LIMITS.items():
+            directory, _, name = path.rpartition("/")
+            try:
+                after_data, after_stat = _read_file(fresh_dirs[directory], name, limit)
+            except FileNotFoundError as exc:
+                raise ValueError(directory_changed) from exc
+            except (OSError, ValueError) as exc:
+                raise ValueError(file_changed) from exc
+            file_before = snapshots[dirs[directory], name]
+            if path in records:
+                same_bytes = _fingerprint(after_data) == records[path]
+            else:
+                same_bytes = after_data == indexes[path]
+            _require(_same_snapshot(file_before, after_stat) and same_bytes, file_changed)
+
+        for directory, fresh in fresh_dirs.items():
+            _require(set(os.listdir(fresh)) == inventories[directory], directory_changed)
+        for (parent_fd, name), before in snapshots.items():
+            try:
+                after = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+            except FileNotFoundError as exc:
+                raise ValueError(directory_changed) from exc
+            _require(_same_snapshot(before, after), file_changed)
+        _require(_same_snapshot(root_info, os.fstat(fresh_dirs[""])), directory_changed)
     return digest
 
 

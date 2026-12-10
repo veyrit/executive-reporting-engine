@@ -51,11 +51,11 @@ def verify(work):
 
     unit = gate("unittest", "-m", "unittest", "discover", "-s", "tests", "-t", ".")
     tests = re.search(r"^Ran (\d+) tests in ", unit, re.MULTILINE)
-    if tests is None or int(tests[1]) < 395 or unit.splitlines()[-1] != "OK":
+    if tests is None or int(tests[1]) < 446 or unit.splitlines()[-1] != "OK":
         raise SystemExit("incomplete unit suite")
     output = gate("mutations", "scripts/verify_mutations.py")
     killed = re.search(r"^MUTATIONS PASS (\d+)/(\d+); clean controls passed before and after$", output, re.MULTILINE)
-    if killed is None or killed[1] != killed[2] or int(killed[2]) < 190:
+    if killed is None or killed[1] != killed[2] or int(killed[2]) < 213:
         raise SystemExit("incomplete mutation gate")
     wheel = gate("wheel", "scripts/verify_wheel.py")
 

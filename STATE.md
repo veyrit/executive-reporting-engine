@@ -24,7 +24,9 @@ The Step 3 baseline contains 341 unit tests and 168 targeted mutations. The sour
 | executive-pack.pdf | `76bf5385ae5693326fbeca5170bf17f4caf4cac3788b35f14472650a629f2695` |
 | receipt.json (build-pack) | `9ceb53a14f1a06d52619721675382f5b02e704afc13891125ccf214715d3502c` |
 
-## Step 4 Staged Candidate
+## Step 4 release-candidate baseline
+
+Step 4 was committed and pushed as `7c976093c28383a7f756c5de7c5563826688f63c` (tree `1345345ffa7868dd1d9e32d4c867f24c95c1abee`).
 
 The source slice contains 437 unit tests and 202 targeted mutations. The 341 earlier tests retain their assertions and discovery order. The first 168 mutation definitions retain their original order and replacements. All ten runtime modules match Step 3. Read-only geometry tests passed on the five-page fixture PDF and eight-page quarterly demo, including the KPI panels and vector bars.
 
@@ -58,7 +60,19 @@ The generated SVG enforces eight pixels of clearance to borders, connectors and 
 
 The 50,000-row Huawei measurement used CPython 3.13.18 on 2026-12-10. Median times across three trials were 940 ms for reconciliation, 962 ms for the workbook, 1,003 ms for the full pack and 182 ms for policy-bound verification. The case study records throughput and peak child RSS. The machine receipt is in `.git/utility7-step4/huawei-benchmark.json` and the verified sample is in `.git/utility7-step4/release-candidate/`.
 
-The candidate awaits independent read-only agy Auditor review.
+## Step 5 staged forward fix
+
+Physical Lenovo testing of the pushed Step 4 baseline exposed three verification failures when filesystem observations shared a clock tick. The forward slice adds a second bounded read of every pack and release file. It compares the file bytes or their verified fingerprints and checks device, inode, mode, UID, GID, link count, size, mtime and ctime. The publisher also compares the full staging metadata. Each verifier reopens the directories and checks their final inventories.
+
+The candidate has 446 unit tests and 213 targeted mutations. The 437 Step 4 test IDs and the first 202 mutation definitions retain their order. New regressions exercise mode changes, same-length overwrites and late directory entries with frozen timestamps. The ctime-only regression waits for a filesystem tick, changes permissions, and restores them before checking the new ctime.
+
+| Current artifact | SHA-256 |
+|---|---|
+| Wheel | `d4b8dadd40f1ea49d776c4ba8f2f9bf8d206679b035c682d19f29032ca037c02` |
+| Release manifest | `d1a41e8725ad1fc7c0c4b553a151c89ada1ee66631a41b9ca60eaeaef1d810f7` |
+| Release SHA256SUMS | `382ef352ceecd199d096b6139e0a87c5272480c50405621dcd57409ef3f6dce9` |
+
+The Step 3 fixture reports and receipts, stress digests, Q4 demo projections, architecture SVG and both PNGs retain the hashes recorded above. The rebuilt private release sample uses the current wheel and manifest. The benchmark table records the earlier Step 4 run.
 
 ## Known Edge Cases
 
@@ -71,7 +85,7 @@ The candidate awaits independent read-only agy Auditor review.
 
 ## Exact Next Atomic Step
 
-After independent review and acceptance, Step 5 is the authorized GitHub push, green hosted `tests.yml` and `secret-scan.yml`, and the physical Lenovo Debian 13 clean-room gate.
+Independent read-only agy review of the staged forward fix comes next. After acceptance and authorization, publish the forward commit, check the hosted `tests.yml` and `secret-scan.yml` runs, and repeat the clean-room gate on the physical Lenovo Debian 13 host.
 
 ## Six-step trajectory
 

@@ -25,7 +25,7 @@ FILENAME = "executive_reporting_engine-1.0.0-py3-none-any.whl"
 INFO = "executive_reporting_engine-1.0.0.dist-info/"
 MODULES = {"__init__", "__main__", "cli", "ledger", "pdf_pack", "policy", "publish", "reconcile",
            "verify_pack", "xlsx_pack"}
-WHEEL_SHA256 = "1ba586374632ea327feda26cacbcbc971815a5af5d103b8589ec0376ece1001b"
+WHEEL_SHA256 = "d4b8dadd40f1ea49d776c4ba8f2f9bf8d206679b035c682d19f29032ca037c02"
 SUMMARY_SHA256 = "532026a31d09e228064d0c14c817461cfcd8659571a98c91dd81f1d6c24cab26"
 RECEIPT_SHA256 = "9f74bcb81f63ba139c595d8bad4080a2e0a98327b83f66ab725ac18ba5623d38"
 XLSX_SHA256 = "40dca2764182b74d0a5319b3fd4f8167c33897dd8f4e7b20a4643edc763d267a"

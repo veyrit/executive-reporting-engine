@@ -33,7 +33,7 @@ def run_test(tree, name):
 
 def control(tree):
     result = run_test(tree, "all")
-    if result["ran"] < 395 or any(result[k] for k in ("failures", "errors", "skipped")):
+    if result["ran"] < 446 or any(result[k] for k in ("failures", "errors", "skipped")):
         raise RuntimeError(f"clean control failed: {result}")
     return result["ran"]
 
@@ -71,7 +71,9 @@ def main():
     from tests import test_architecture, test_release_candidate, test_stress
     for suite in (test_stress, test_architecture, test_release_candidate):
         cases.extend(suite.MUTATIONS)
-    if len(cases) < 190 or len(set(cases)) != len(cases):
+    for suite in (test_verify_pack, test_release_candidate, test_publish):
+        cases.extend(suite.FORWARD_MUTATIONS)
+    if len(cases) < 213 or len(set(cases)) != len(cases):
         raise SystemExit("incomplete or duplicate mutation definitions")
     with tempfile.TemporaryDirectory(prefix="executive-mutations-", dir="/tmp") as temp:
         clean = Path(temp) / "control"

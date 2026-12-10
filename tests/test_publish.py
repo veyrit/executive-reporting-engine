@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from exec_report import publish
+from tests.fixtures import frozen_file_times
 
 
 class PublishTests(unittest.TestCase):
@@ -175,7 +176,9 @@ class PublishTests(unittest.TestCase):
 
     def test_staging_inventory(self):
         with self.after_writes(lambda stage: (stage / "extra").touch()):
-            self.assert_aborted()
+            with patch.object(publish, "_verify_file", wraps=publish._verify_file) as read_file:
+                self.assert_aborted()
+        read_file.assert_not_called()
 
     def test_staging_file_mode(self):
         with self.after_writes(lambda stage: (stage / "summary.json").chmod(0o644)):
@@ -252,7 +255,55 @@ class PublishTests(unittest.TestCase):
             self.build()
         reopened = [call for call in opening.call_args_list
                     if call.args[:2] == (".", publish._DIR_FLAGS) and "dir_fd" in call.kwargs]
-        self.assertEqual(len(reopened), 1)
+        self.assertEqual(len(reopened), 2)
+        self.assertNotEqual(reopened[0].kwargs["dir_fd"], reopened[1].kwargs["dir_fd"])
+
+    def test_staged_file_mode_change_same_tick(self):
+        payload = b"receipt"
+        path = self.root / "receipt.json"
+        path.write_bytes(payload)
+        path.chmod(0o600)
+        read = os.read
+
+        def change_during_read(fd, size):
+            data = read(fd, size)
+            if data:
+                os.fchmod(fd, 0o640)
+            return data
+
+        directory = os.open(self.root, publish._DIR_FLAGS)
+        self.addCleanup(os.close, directory)
+        with frozen_file_times(), patch.object(os, "read", side_effect=change_during_read):
+            with self.assertRaisesRegex(publish.PublishError, "file changed during verification"):
+                publish._verify_file(directory, path.name, publish._fingerprint(payload))
+
+    @contextmanager
+    def after_staged_receipt(self, change):
+        verify_file = publish._verify_file
+
+        def verify(directory, name, expected):
+            verify_file(directory, name, expected)
+            if name == "receipt.json":
+                change(directory)
+
+        with frozen_file_times(), patch.object(publish, "_verify_file", side_effect=verify):
+            yield
+
+    def test_staging_directory_mode_change_same_tick(self):
+        with self.after_staged_receipt(lambda fd: os.fchmod(fd, 0o750)):
+            with self.assertRaisesRegex(publish.PublishError, "directory changed during verification"):
+                self.build()
+        self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_staging_late_entry_same_tick(self):
+        def add_entry(directory):
+            fd = os.open(".late", publish._WRITE_FLAGS, 0o600, dir_fd=directory)
+            os.close(fd)
+
+        with self.after_staged_receipt(add_entry):
+            with self.assertRaisesRegex(publish.PublishError, "directory contents changed"):
+                self.build()
+        self.assertEqual(list(self.parent.iterdir()), [])
 
     def test_parent_fsync_failure(self):
         sync = os.fsync
@@ -357,4 +408,14 @@ MUTATIONS = [
      "os.O_CREAT | os.O_NOFOLLOW"),
     ("publish", _TEST + "unknown_count", "set(sources) != set(_INPUTS) or set(counts) != _COUNTS",
      "set(sources) != set(_INPUTS)"),
+]
+
+
+FORWARD_MUTATIONS = [
+    ("publish", _TEST + "staged_file_mode_change_same_tick",
+     "if not _same_staging_snapshot(info, current):", "if not os.path.samestat(info, current):"),
+    ("publish", _TEST + "staging_directory_mode_change_same_tick",
+     "if not _same_staging_snapshot(info, os.fstat(final_fd)):", "if False:"),
+    ("publish", _TEST + "staging_late_entry_same_tick",
+     "set(os.listdir(final_fd)) != expected.keys()", "False"),
 ]

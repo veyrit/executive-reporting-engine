@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -15,7 +16,7 @@ from exec_report.pdf_pack import render_pdf
 from exec_report.policy import load_policy
 from exec_report.reconcile import reconcile
 from exec_report.xlsx_pack import render_xlsx
-from tests.fixtures import policy_obj, write_fixture
+from tests.fixtures import frozen_file_times, policy_obj, write_fixture
 
 
 def document(obj):
@@ -182,13 +183,59 @@ class PackVerifyTests(unittest.TestCase):
     def test_identity_checked_after_read(self):
         read = verifier.os.read
         receipt = self.pack / "receipt.json"
+        scratch = self.root / "clock"
+        scratch.touch()
+        changed = False
+
         def change_ctime(fd, limit):
+            nonlocal changed
             data = read(fd, limit)
-            if os.path.samestat(os.fstat(fd), receipt.stat()):
+            before = os.fstat(fd)
+            if not changed and os.path.samestat(before, receipt.stat()):
+                # Poll a different inode on the same filesystem for the next tick.
+                deadline = time.monotonic() + 1
+                while True:
+                    scratch.chmod(0o600)
+                    if scratch.stat().st_ctime_ns > before.st_ctime_ns:
+                        break
+                    self.assertLess(time.monotonic(), deadline, "filesystem clock did not advance")
+                    time.sleep(0.002)
                 receipt.chmod(0o640)
+                receipt.chmod(0o600)
+                self.assertGreater(os.fstat(fd).st_ctime_ns, before.st_ctime_ns)
+                changed = True
             return data
         with patch.object(verifier.os, "read", side_effect=change_ctime):
             self.reject("changed during read")
+
+    def test_mode_change_same_ctime_tick(self):
+        receipt = self.pack / "receipt.json"
+        read = os.read
+
+        def change_mode(fd, limit):
+            block = read(fd, limit)
+            if os.path.samestat(os.fstat(fd), receipt.stat()):
+                receipt.chmod(0o640)
+            return block
+
+        with frozen_file_times(), patch.object(os, "read", change_mode):
+            self.reject("pack file changed during read")
+
+    def test_same_size_overwrite_same_tick(self):
+        with frozen_file_times(), self.assertRaisesRegex(verifier.PackVerifyError, "file changed during verification"):
+            with verifier._pack_files(self.pack) as data:
+                self.assertTrue(data["summary.json"].endswith(b"\n"))
+                with (self.pack / "summary.json").open("r+b") as stream:
+                    stream.seek(-1, os.SEEK_END)
+                    stream.write(b" ")
+
+    def test_late_entry_same_tick(self):
+        with frozen_file_times(), patch.object(os, "listdir", wraps=os.listdir) as listed:
+            with self.assertRaisesRegex(verifier.PackVerifyError, "directory changed during verification"):
+                with verifier._pack_files(self.pack):
+                    (self.pack / ".late").touch()
+            self.assertEqual(listed.call_count, 2)
+            self.assertNotEqual(listed.call_args_list[0].args, listed.call_args_list[1].args)
 
     def test_replaced_name_during_verification(self):
         original = verifier.verify_pdf_bytes
@@ -372,4 +419,11 @@ MUTATIONS = [("verify_pack", _TEST + name, old, new) for name, old, new in (
     ("policy_accounts", "[(a.account_code, a.label, a.category) for a in policy.accounts.values()]",
      '[(a.account_code, row["label"], a.category) for a, row in zip(policy.accounts.values(), accounts)]'),
     ("rebound_thresholds", 'variance["material_alert"] == expected', "True"),
+)]
+
+FORWARD_MUTATIONS = [("verify_pack", _TEST + name, old, new) for name, old, new in (
+    ("mode_change_same_ctime_tick", " and _stat_fields(before) == _stat_fields(after)", ""),
+    ("same_size_overwrite_same_tick", " and after_data == data[name]", ""),
+    ("late_entry_same_tick", "set(os.listdir(fresh_fd)) == EXPECTED_PACK_FILES", "True"),
+    ("late_entry_same_tick", "set(os.listdir(fresh_fd))", "set(os.listdir(fd))"),
 )]

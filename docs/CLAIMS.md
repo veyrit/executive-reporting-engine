@@ -16,7 +16,7 @@ Each section corresponds to one linked claim in the case study. Paths below are 
 
 ## Publication and verification
 
-`exec_report/publish.py::publish_directory` rechecks the inputs and stages the receipt with its artifacts. `exec_report/verify_pack.py::verify_pack_directory` binds the directory and file observations to the reconstructed reports. See `tests/test_publish.py::PublishTests.test_concurrent_empty_destination`, `tests/test_verify_pack.py::PackVerifyTests.test_extra_entries` and `tests/test_verify_pack.py::PackVerifyTests.test_rebound_thresholds`.
+`exec_report/publish.py::publish_directory` rechecks the inputs and stages the receipt with its artifacts. `exec_report/verify_pack.py::verify_pack_directory` compares the reconstructed reports, re-reads the four files, and verifies the directory inventory again. File identity, mode, ownership, link count, size and timestamps are checked across reads. Frozen-clock regressions include `tests/test_verify_pack.py::PackVerifyTests.test_same_size_overwrite_same_tick` and `tests/test_publish.py::PublishTests.test_staging_late_entry_same_tick`. See `tests/test_publish.py::PublishTests.test_concurrent_empty_destination`, `tests/test_verify_pack.py::PackVerifyTests.test_extra_entries` and `tests/test_verify_pack.py::PackVerifyTests.test_rebound_thresholds`.
 
 ## Scale and order
 
@@ -24,7 +24,7 @@ Each section corresponds to one linked claim in the case study. Paths below are 
 
 ## Release evidence
 
-`scripts/release_candidate.py::verify_tree` checks the nested inventory, file metadata and digests against the pinned manifest. `scripts/architecture.py::render` generates the checked diagram and `scripts/evidence_png.py::verify_layout` checks the positions used for the cards. The dedicated geometry and release controls include `tests/test_architecture.py::ArchitectureTests.test_generated_geometry`, `tests/test_evidence_png.py::EvidenceTests.test_text_border_padding` and `tests/test_release_candidate.py::ReleaseCandidateTests.test_closed_inventory`. `tests/test_pdf_layout.py::PdfLayoutTests.test_step3_fixture_pages` and `tests/test_pdf_layout.py::PdfLayoutTests.test_quarterly_demo_pages` inspect the existing PDF drawing instructions.
+`scripts/release_candidate.py::verify_tree` checks the nested inventory, file metadata and digests against the pinned manifest. It then re-reads the files and checks each directory’s entries through a fresh descriptor. `tests/test_release_candidate.py::ReleaseCandidateTests.test_same_size_overwrite_same_ctime_tick` and `tests/test_release_candidate.py::ReleaseCandidateTests.test_late_entry_same_ctime_tick` check the release results with frozen timestamps. `scripts/architecture.py::render` generates the checked diagram and `scripts/evidence_png.py::verify_layout` checks the positions used for the cards. The dedicated geometry and release controls include `tests/test_architecture.py::ArchitectureTests.test_generated_geometry`, `tests/test_evidence_png.py::EvidenceTests.test_text_border_padding` and `tests/test_release_candidate.py::ReleaseCandidateTests.test_closed_inventory`. `tests/test_pdf_layout.py::PdfLayoutTests.test_step3_fixture_pages` and `tests/test_pdf_layout.py::PdfLayoutTests.test_quarterly_demo_pages` inspect the existing PDF drawing instructions.
 
 ## Benchmark method
 

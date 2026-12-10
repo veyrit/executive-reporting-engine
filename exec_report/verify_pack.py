@@ -9,7 +9,7 @@ import stat
 from . import policy as rules
 from . import reconcile as finance
 from .pdf_pack import pdf_page_count, verify_pdf_bytes
-from .publish import _COUNTS, _DIR_FLAGS, _INPUTS, _fingerprint, _parent
+from .publish import _COUNTS, _DIR_FLAGS, _INPUTS, _fingerprint, _parent, _stat_fields
 from .xlsx_pack import BPS_LIMIT, CENT_LIMIT, METADATA, _check_financials, verify_xlsx_bytes
 
 
@@ -38,7 +38,8 @@ def _closed(obj, fields, name):
 
 
 def _same_snapshot(before, after):
-    return os.path.samestat(before, after) and before.st_ctime_ns == after.st_ctime_ns
+    return (os.path.samestat(before, after) and _stat_fields(before) == _stat_fields(after)
+            and before.st_ctime_ns == after.st_ctime_ns)
 
 
 def _read_file(directory, name, limit):
@@ -76,11 +77,23 @@ def _pack_files(path):
         for name, limit in _LIMITS.items():
             data[name], snapshots[name] = _read_file(fd, name, limit)
         yield data
-        # Hold the directory through both format checks. Bind the snapshots back
-        # to their names and walk the original parent path once more before success.
-        for name, before in snapshots.items():
-            after = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            _require(_same_snapshot(before, after), "pack file changed during verification")
+        # A same-inode rewrite can preserve both length and timestamps. Reopen the
+        # names, compare their actual bytes, then check the final directory view.
+        fresh_fd = os.open(".", _DIR_FLAGS, dir_fd=fd)
+        try:
+            for name, before in snapshots.items():
+                after_data, after_stat = _read_file(fresh_fd, name, _LIMITS[name])
+                _require(_same_snapshot(before, after_stat) and after_data == data[name],
+                         "pack file changed during verification")
+            for name, before in snapshots.items():
+                after = os.stat(name, dir_fd=fresh_fd, follow_symlinks=False)
+                _require(_same_snapshot(before, after), "pack file changed during verification")
+            _require(set(os.listdir(fresh_fd)) == EXPECTED_PACK_FILES, "pack directory changed during verification")
+            _require(_same_snapshot(directory, os.fstat(fresh_fd)), "pack directory changed during verification")
+        except FileNotFoundError as exc:
+            raise PackVerifyError("pack directory changed during verification") from exc
+        finally:
+            os.close(fresh_fd)
         with _parent(path) as (parent, name):
             after = os.stat(name, dir_fd=parent, follow_symlinks=False)
             _require(_same_snapshot(directory, after), "pack directory changed during verification")

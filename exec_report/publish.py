@@ -75,6 +75,15 @@ def _check_inputs(sources):
             raise PublishError(f"SOURCE_CHANGED: {name} changed during reconciliation")
 
 
+def _stat_fields(info):
+    return (info.st_mode, info.st_uid, info.st_gid, info.st_nlink, info.st_size, info.st_mtime_ns)
+
+
+def _same_staging_snapshot(before, after):
+    return (os.path.samestat(before, after) and _stat_fields(before) == _stat_fields(after)
+            and before.st_ctime_ns == after.st_ctime_ns)
+
+
 def _verify_file(directory, name, expected):
     fd = os.open(name, _READ_FLAGS, dir_fd=directory)
     try:
@@ -97,7 +106,7 @@ def _verify_file(directory, name, expected):
         if total != size or digest.hexdigest() != expected["sha256"]:
             raise PublishError("INVALID_STAGING_FILE: content differs")
         current = os.stat(name, dir_fd=directory, follow_symlinks=False)
-        if not os.path.samestat(current, info) or current.st_ctime_ns != info.st_ctime_ns:
+        if not _same_staging_snapshot(info, current):
             raise PublishError("INVALID_STAGING_FILE: file changed during verification")
     finally:
         os.close(fd)
@@ -113,8 +122,14 @@ def _verify_stage(stage, expected):
             raise PublishError("INVALID_STAGING_INVENTORY: unexpected directory contents")
         for name, fingerprint in expected.items():
             _verify_file(fresh, name, fingerprint)
-        if os.fstat(fresh).st_ctime_ns != info.st_ctime_ns:
-            raise PublishError("INVALID_STAGING_DIRECTORY: directory changed during verification")
+        final_fd = os.open(".", _DIR_FLAGS, dir_fd=fresh)
+        try:
+            if set(os.listdir(final_fd)) != expected.keys():
+                raise PublishError("INVALID_STAGING_INVENTORY: directory contents changed during verification")
+            if not _same_staging_snapshot(info, os.fstat(final_fd)):
+                raise PublishError("INVALID_STAGING_DIRECTORY: directory changed during verification")
+        finally:
+            os.close(final_fd)
     finally:
         os.close(fresh)
 
