@@ -48,11 +48,11 @@ def verify(work):
 
     unit = gate("unittest", "-m", "unittest", "discover", "-s", "tests", "-t", ".")
     tests = re.search(r"^Ran (\d+) tests in ", unit, re.MULTILINE)
-    if tests is None or int(tests[1]) < 130 or unit.splitlines()[-1] != "OK":
+    if tests is None or int(tests[1]) < 263 or unit.splitlines()[-1] != "OK":
         raise SystemExit("incomplete unit suite")
     output = gate("mutations", "scripts/verify_mutations.py")
     killed = re.search(r"^MUTATIONS PASS (\d+)/(\d+); clean controls passed before and after$", output, re.MULTILINE)
-    if killed is None or killed[1] != killed[2] or int(killed[2]) < 48:
+    if killed is None or killed[1] != killed[2] or int(killed[2]) < 102:
         raise SystemExit("incomplete mutation gate")
     wheel = gate("wheel", "scripts/verify_wheel.py")
     def digest(label):
@@ -61,7 +61,9 @@ def verify(work):
             raise SystemExit(f"missing {label} digest")
         return hits[0]
     report = {"tests": int(tests[1]), "mutations": int(killed[2]), "wheel_sha256": digest("WHEEL"),
-              "summary_sha256": digest("SUMMARY"), "stage_wall_seconds": times,
+              "summary_sha256": digest("SUMMARY"), "xlsx_sha256": digest("XLSX"),
+              "reconcile_receipt_sha256": digest("RECEIPT"), "xlsx_receipt_sha256": digest("PACK_RECEIPT"),
+              "stage_wall_seconds": times,
               "gate_wall_seconds": round(time.monotonic() - started, 3)}
     pending = work / "candidate.json.tmp"
     with pending.open("x", encoding="ascii") as stream:

@@ -1,10 +1,14 @@
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+from io import StringIO
 import json
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tests.fixtures import write_fixture
 
@@ -131,3 +135,73 @@ class CliTests(unittest.TestCase):
         for line in statement["lines"]:
             self.assertEqual(line["current_budget_cents"], 0)
             self.assertIsNone(line["vs_budget"]["delta_bps"])
+
+    def xlsx_args(self):
+        return ("build-xlsx", "--policy", str(self.policy), "--ledger", str(self.ledger),
+                "--budget", str(self.budget), "--out", str(self.out))
+
+    def test_xlsx_published_outputs(self):
+        from exec_report.xlsx_pack import verify_xlsx_bytes
+        result = self.command(*self.xlsx_args())
+        self.assertEqual(set(result), {"current_net_revenue_cents", "current_operating_income_cents",
+                                       "ledger_rows", "material_variance_alerts", "policy_sha256",
+                                       "receipt_sha256", "report_id", "summary_sha256", "xlsx_sha256"})
+        self.assertEqual((result["current_net_revenue_cents"], result["current_operating_income_cents"]),
+                         (155500, 65497))
+        self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o700)
+        contents = {p.name: p.read_bytes() for p in self.out.iterdir()}
+        self.assertEqual(contents.keys(), {"summary.json", "receipt.json", "executive-pack.xlsx"})
+        for name, data in contents.items():
+            key = {"summary.json": "summary", "receipt.json": "receipt", "executive-pack.xlsx": "xlsx"}[name]
+            self.assertEqual(result[key + "_sha256"], hashlib.sha256(data).hexdigest())
+            self.assertEqual(stat.S_IMODE((self.out / name).stat().st_mode), 0o600)
+            self.assertEqual((self.out / name).stat().st_nlink, 1)
+        summary = json.loads(contents["summary.json"])
+        self.assertEqual(verify_xlsx_bytes(contents["executive-pack.xlsx"]), summary)
+        self.assertEqual(result["material_variance_alerts"], len(summary["material_variances"]))
+        self.assertEqual(result["policy_sha256"], summary["policy_sha256"])
+        self.assertEqual(result["report_id"], summary["report_id"])
+        self.assertEqual(result["ledger_rows"], 9)
+        self.assertEqual(json.loads(contents["receipt.json"])["artifacts"]["executive-pack.xlsx"],
+                         {"bytes": len(contents["executive-pack.xlsx"]), "sha256": result["xlsx_sha256"]})
+
+    def test_xlsx_umasks(self):
+        first = self.command(*self.xlsx_args(), mask=0o022)
+        content = {p.name: p.read_bytes() for p in self.out.iterdir()}
+        self.out = self.root / "group-writable-inputs"
+        for path in (self.policy, self.budget, self.ledger):
+            path.chmod(0o664)
+        self.assertEqual(self.command(*self.xlsx_args(), mask=0o002), first)
+        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, content)
+
+    def test_xlsx_existing_destination(self):
+        self.out.mkdir()
+        existing = self.out / "original"
+        existing.write_bytes(b"original")
+        self.assertIn(b"OUTPUT_EXISTS", self.command(*self.xlsx_args(), rc=2))
+        self.assertEqual(list(self.out.iterdir()), [existing])
+        self.assertEqual(existing.read_bytes(), b"original")
+        self.assertEqual(list(self.root.glob(".stage-*")), [])
+
+    def test_xlsx_verifies_before_staging(self):
+        from exec_report import cli
+        invalid = b"invalid workbook"
+        with (patch.object(cli, "render_xlsx", return_value=invalid),
+              patch.object(cli, "verify_xlsx_bytes", wraps=cli.verify_xlsx_bytes) as verify,
+              patch.object(cli, "publish_directory") as publisher,
+              redirect_stderr(StringIO()) as errors, redirect_stdout(StringIO()) as output):
+            rc = cli.main(self.xlsx_args())
+        self.assertEqual(rc, 2)
+        verify.assert_called_once()
+        self.assertEqual(len(verify.call_args.args), 2)
+        self.assertEqual(verify.call_args.args[0], invalid)
+        self.assertEqual(verify.call_args.args[1]["report_id"], "board")
+        publisher.assert_not_called()
+        self.assertEqual(output.getvalue(), "")
+        self.assertEqual(len(errors.getvalue().splitlines()), 1)
+        self.assertFalse(self.out.exists())
+
+    def test_xlsx_invalid_input(self):
+        self.ledger.unlink()
+        self.command(*self.xlsx_args(), rc=2)
+        self.assertFalse(self.out.exists())

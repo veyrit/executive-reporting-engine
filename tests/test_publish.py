@@ -292,6 +292,50 @@ class PublishTests(unittest.TestCase):
         self.assert_aborted()
 
 
+    def test_xlsx_extra_artifacts(self):
+        extras = {"executive-pack.xlsx": b"workbook", "board-report.pdf": b"board report"}
+        result = publish.publish_directory(self.out, self.summary, self.sources, self.counts,
+                                           extra_artifacts=extras)
+        self.assertEqual({p.name for p in self.out.iterdir()}, {"receipt.json", "summary.json", *extras})
+        artifacts = json.loads((self.out / "receipt.json").read_bytes())["artifacts"]
+        self.assertEqual(set(artifacts), {"summary.json", *extras})
+        for name, key in (("executive-pack.xlsx", "xlsx_sha256"), ("board-report.pdf", "board_report_sha256")):
+            raw = (self.out / name).read_bytes()
+            self.assertEqual(raw, extras[name])
+            self.assertEqual(artifacts[name], {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()})
+            self.assertEqual(result[key], artifacts[name]["sha256"])
+            self.assertEqual((self.out / name).stat().st_nlink, 1)
+
+    def test_xlsx_artifact_names(self):
+        for name in ("summary.json", "receipt.json", "../escaped", "./report", str(self.root / "escaping"),
+                     "sub/file", "..", "sub\\file", "nul\x00file", ""):
+            with self.subTest(name=name), self.assertRaises(publish.PublishError):
+                publish.publish_directory(self.out, self.summary, self.sources, self.counts,
+                                          extra_artifacts={name: b"invalid"})
+            self.assertFalse(self.out.exists())
+        self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_xlsx_ambiguous_digest(self):
+        for extras in ({"summary.pdf": b""}, {"executive-pack.xlsx": b"", "xlsx.pdf": b""},
+                       {"board-pack.pdf": b"", "board_pack.csv": b""}):
+            with self.subTest(extras=extras), self.assertRaisesRegex(publish.PublishError, "ambiguous"):
+                publish.publish_directory(self.out, self.summary, self.sources, self.counts, extra_artifacts=extras)
+            self.assertFalse(self.out.exists())
+
+    def test_xlsx_payload_type(self):
+        with self.assertRaises(publish.PublishError):
+            publish.publish_directory(self.out, self.summary, self.sources, self.counts,
+                                      extra_artifacts={"executive-pack.xlsx": "text"})
+        self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_xlsx_stage_reverification(self):
+        with self.after_writes(lambda stage: (stage / "executive-pack.xlsx").write_bytes(b"changed!")):
+            with self.assertRaisesRegex(publish.PublishError, "content differs"):
+                publish.publish_directory(self.out, self.summary, self.sources, self.counts,
+                                          extra_artifacts={"executive-pack.xlsx": b"workbook"})
+        self.assertEqual(list(self.parent.iterdir()), [])
+
+
 _TEST = "tests.test_publish.PublishTests.test_"
 MUTATIONS = [
     ("publish", _TEST + "parent_symlink", "os.O_DIRECTORY | os.O_NOFOLLOW", "os.O_DIRECTORY"),

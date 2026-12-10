@@ -1,4 +1,4 @@
-"""Command-line interface for validating policy and publishing a JSON pack."""
+"""Command-line interface for validating policy and publishing executive reports."""
 import argparse
 import sys
 
@@ -6,6 +6,7 @@ from .ledger import LedgerError, load_budget, load_ledger
 from .policy import POLICY_MAX_BYTES, PolicyError, canonical, load_policy
 from .publish import PublishError, publish_directory
 from .reconcile import ReconciliationError, reconcile
+from .xlsx_pack import XlsxError, render_xlsx, verify_xlsx_bytes
 
 
 class Parser(argparse.ArgumentParser):
@@ -18,9 +19,10 @@ def parser():
     commands = root.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate-policy", allow_abbrev=False)
     validate.add_argument("--policy", required=True)
-    build = commands.add_parser("reconcile", allow_abbrev=False)
-    for option in ("--policy", "--ledger", "--budget", "--out"):
-        build.add_argument(option, required=True)
+    for name in ("reconcile", "build-xlsx"):
+        build = commands.add_parser(name, allow_abbrev=False)
+        for option in ("--policy", "--ledger", "--budget", "--out"):
+            build.add_argument(option, required=True)
     return root
 
 
@@ -50,7 +52,12 @@ def execute(args):
         "budget": (args.budget, budget.raw_bytes, budget.raw_sha256, policy.limits.max_budget_bytes),
     }
     actual = {row["code"]: row["current_actual_cents"] for row in summary["headline"]["lines"]}
-    published = publish_directory(args.out, summary, sources, counts)
+    extra_artifacts = None
+    if args.command == "build-xlsx":
+        workbook = render_xlsx(summary)
+        verify_xlsx_bytes(workbook, summary)
+        extra_artifacts = {"executive-pack.xlsx": workbook}
+    published = publish_directory(args.out, summary, sources, counts, extra_artifacts=extra_artifacts)
     return {
         "current_net_revenue_cents": actual["net_revenue"],
         "current_operating_income_cents": actual["operating_income"],
@@ -63,7 +70,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         result = execute(args)
-    except (PolicyError, LedgerError, ReconciliationError, PublishError) as exc:
+    except (PolicyError, LedgerError, ReconciliationError, PublishError, XlsxError) as exc:
         print(f"exec-report: {exc}", file=sys.stderr)
         return 2
     except OSError:

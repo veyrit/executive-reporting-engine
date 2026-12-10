@@ -17,13 +17,16 @@ from zipfile import ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from exec_report.xlsx_pack import verify_xlsx_bytes
 from tests.fixtures import write_fixture
 
 FILENAME = "executive_reporting_engine-1.0.0-py3-none-any.whl"
 INFO = "executive_reporting_engine-1.0.0.dist-info/"
-MODULES = {"__init__", "__main__", "cli", "ledger", "policy", "publish", "reconcile"}
-WHEEL_SHA256 = "0e1c662f0afe8560e1e7d6a9d9d31ba8388834cd91431df6c5804db7adc22d86"
+MODULES = {"__init__", "__main__", "cli", "ledger", "policy", "publish", "reconcile", "xlsx_pack"}
+WHEEL_SHA256 = "c4528c19489fb28bcbd694461d07c6e39b7fede79ba5a3518026eb0951f5388c"
 SUMMARY_SHA256 = "532026a31d09e228064d0c14c817461cfcd8659571a98c91dd81f1d6c24cab26"
+RECEIPT_SHA256 = "9f74bcb81f63ba139c595d8bad4080a2e0a98327b83f66ab725ac18ba5623d38"
+XLSX_SHA256 = "40dca2764182b74d0a5319b3fd4f8167c33897dd8f4e7b20a4643edc763d267a"
 
 
 def require(condition, message):
@@ -136,7 +139,23 @@ def exercise(work, command, env):
             and cli["ledger_rows"] == 9 and cli["summary_sha256"] == sha(summary)
             and cli["receipt_sha256"] == sha(receipt), "fixture reconciliation")
     require(json.loads(validated)["policy_sha256"] == cli["policy_sha256"], "policy receipt drift")
-    return validated, stdout, summary, receipt
+    require(sha(receipt) == RECEIPT_SHA256, "Step 1 receipt pin mismatch")
+    pack = work / "pack-xlsx"
+    pack_stdout = run([*command, "build-xlsx", "--policy", policy, "--ledger", ledger,
+                       "--budget", budget, "--out", pack], work, env)
+    require({p.name for p in pack.iterdir()} == {"summary.json", "receipt.json", "executive-pack.xlsx"},
+            "workbook pack inventory")
+    workbook = (pack / "executive-pack.xlsx").read_bytes()
+    pack_receipt = (pack / "receipt.json").read_bytes()
+    require((pack / "summary.json").read_bytes() == summary, "workbook summary drift")
+    verify_xlsx_bytes(workbook, json.loads(summary))
+    binding = {"sha256": sha(workbook), "bytes": len(workbook)}
+    original_receipt = json.loads(receipt)
+    original_receipt["artifacts"]["executive-pack.xlsx"] = binding
+    require(json.loads(pack_receipt) == original_receipt, "workbook receipt binding")
+    require(json.loads(pack_stdout) == (cli | {"xlsx_sha256": sha(workbook),
+                                               "receipt_sha256": sha(pack_receipt)}), "workbook CLI receipt")
+    return validated, stdout, summary, receipt, workbook, pack_receipt, pack_stdout
 
 
 def main():
@@ -162,6 +181,11 @@ def main():
         wheel_digest = sha(raw)
         require(summary_digest == SUMMARY_SHA256, f"summary pin mismatch: {summary_digest}")
         require(wheel_digest == WHEEL_SHA256, f"wheel pin mismatch: {wheel_digest}")
+        xlsx_digest = sha(results[0][4])
+        require(xlsx_digest == XLSX_SHA256, f"XLSX pin mismatch: {xlsx_digest}")
+        print("XLSX PASS", xlsx_digest)
+        print("RECEIPT PASS", sha(results[0][3]))
+        print("PACK_RECEIPT PASS", sha(results[0][5]))
         print("SUMMARY PASS", summary_digest)
         print("WHEEL PASS", wheel_digest)
 

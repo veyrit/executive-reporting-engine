@@ -1,4 +1,4 @@
-"""Publish a verified pair of canonical JSON files in one directory rename."""
+"""Publish verified report artifacts and their receipt in one directory rename."""
 
 import ctypes
 from contextlib import contextmanager
@@ -172,7 +172,7 @@ def _stage_and_publish(parent, out_name, entries, expected, sources):
             shutil.rmtree(cleanup_name, dir_fd=parent)
 
 
-def publish_directory(out, summary, sources, counts):
+def publish_directory(out, summary, sources, counts, *, extra_artifacts=None):
     """Bind exact input and output bytes to a receipt and publish without replacement."""
     if set(sources) != set(_INPUTS) or set(counts) != _COUNTS:
         raise PublishError("INVALID_RECEIPT: unexpected input or count fields")
@@ -180,21 +180,37 @@ def publish_directory(out, summary, sources, counts):
         raise PublishError("INVALID_RECEIPT: counts must be nonnegative integers")
 
     summary_bytes = (canonical(summary) + "\n").encode("ascii")
-    summary_meta = _fingerprint(summary_bytes)
+    entries = {"summary.json": summary_bytes}
+    digest_keys = {"summary_sha256": "summary.json", "receipt_sha256": "receipt.json"}
+    if extra_artifacts is not None:
+        for name, data in extra_artifacts.items():
+            if (not isinstance(name, str) or not name or name in (".", "..")
+                    or Path(name).name != name or "\\" in name or "\x00" in name):
+                raise PublishError("INVALID_ARTIFACT: single filename required")
+            if name in ("summary.json", "receipt.json"):
+                raise PublishError("INVALID_ARTIFACT: reserved filename")
+            if not isinstance(data, bytes):
+                raise PublishError("INVALID_ARTIFACT: bytes required")
+            stem = "xlsx" if name == "executive-pack.xlsx" else Path(name).stem.replace("-", "_")
+            key = f"{stem}_sha256"
+            if key in digest_keys:
+                raise PublishError("INVALID_ARTIFACT: ambiguous digest key")
+            entries[name] = data
+            digest_keys[key] = name
+    artifacts = {name: _fingerprint(data) for name, data in entries.items()}
     receipt = {
         "format_version": 1,
         "counts": counts,
         "inputs": {name: {"bytes": sources[name][1], "sha256": sources[name][2]}
                    for name in _INPUTS},
-        "artifacts": {"summary.json": summary_meta},
+        "artifacts": artifacts,
     }
     receipt_bytes = (canonical(receipt) + "\n").encode("ascii")
-    receipt_meta = _fingerprint(receipt_bytes)
-    entries = {"summary.json": summary_bytes, "receipt.json": receipt_bytes}
-    expected = {"summary.json": summary_meta, "receipt.json": receipt_meta}
+    entries["receipt.json"] = receipt_bytes
+    expected = {**artifacts, "receipt.json": _fingerprint(receipt_bytes)}
     try:
         with _parent(out) as (parent, name):
             _stage_and_publish(parent, name, entries, expected, sources)
     except OSError as exc:
         raise PublishError("OUTPUT_IO_ERROR: could not stage or publish report") from exc
-    return {"summary_sha256": summary_meta["sha256"], "receipt_sha256": receipt_meta["sha256"]}
+    return {key: expected[name]["sha256"] for key, name in digest_keys.items()}

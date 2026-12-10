@@ -2,21 +2,23 @@
 
 ## Completed
 
-None yet.
+Step 1 was committed as `422a633376c5729bece2b9e61d94ac5cd02a93be` (tree `e621c97e4ce684b7ac15ddee81bcbf9bc123626b`). Its 202 unit tests and 67 targeted mutations cover policy and CSV admission, cross-footed integer-cent reconciliation and atomic publication of the two-file JSON pack.
 
-## Step 1 Staged Candidate
+## Step 2 Staged Candidate
 
-The reporting policy, ledger and budget contracts feed a cross-footed, exact-cent P&L engine. A successful reconcile publishes summary.json and receipt.json together. The receipt binds the three input files and the summary to their exact bytes and records ledger, period, budget and alert counts.
+The four-sheet `executive-pack.xlsx` carries the headline, segment, region and account views in a deterministic ZIP_STORED archive. The reader reconstructs the summary from the workbook. It checks the package inventory and internal relationships, the cell representation and financial identities, including both variance calculations, margins and the ordered alert table. `build-xlsx` compares the reconstruction with the reconciliation result before staging all three files. The two-file `reconcile` pack retains its original fixture digests.
 
-The candidate contains 202 unit tests and 67 targeted mutations. The source/installed fixture covers four accounts, two segments and two regions. Its nine ledger rows and seven budget rows give current net revenue of 155,500 cents, current operating income of 65,497 cents and 29 material variances across the account and statement scopes.
+The candidate has 263 unit tests and 109 targeted mutations. Source and installed-wheel CLI exercises use four accounts, two segments and two regions. Nine ledger rows and seven budget rows yield current net revenue of 155,500 cents, current operating income of 65,497 cents and 29 material alerts.
 
 | Fixture artifact | SHA-256 |
 |---|---|
-| Stored wheel | `0e1c662f0afe8560e1e7d6a9d9d31ba8388834cd91431df6c5804db7adc22d86` |
-| summary.json | `532026a31d09e228064d0c14c817461cfcd8659571a98c91dd81f1d6c24cab26` |
-| receipt.json | `9f74bcb81f63ba139c595d8bad4080a2e0a98327b83f66ab725ac18ba5623d38` |
+| Stored wheel | `c4528c19489fb28bcbd694461d07c6e39b7fede79ba5a3518026eb0951f5388c` |
+| summary.json (both commands) | `532026a31d09e228064d0c14c817461cfcd8659571a98c91dd81f1d6c24cab26` |
+| receipt.json (reconcile) | `9f74bcb81f63ba139c595d8bad4080a2e0a98327b83f66ab725ac18ba5623d38` |
+| executive-pack.xlsx | `40dca2764182b74d0a5319b3fd4f8167c33897dd8f4e7b20a4643edc763d267a` |
+| receipt.json (build-xlsx) | `6a1a95e855df763a417563ff15eb212f924065be471f6c7dbe23507889858a22` |
 
-Independent read-only agy Auditor review precedes the first commit.
+The staged Step 2 candidate awaits independent read-only agy Auditor review.
 
 ## Known Edge Cases
 
@@ -29,7 +31,7 @@ Independent read-only agy Auditor review precedes the first commit.
 
 ## Exact Next Atomic Step
 
-Step 2 — Deterministic pure-stdlib multi-sheet .xlsx executive workbook writer and read-back cross-foot verifier
+After Step 2 review and acceptance, implement Step 3 — deterministic pure-stdlib multi-page vector PDF 1.4 board report, cross-artifact PDF/XLSX/JSON consistency gate, `build-pack` and closed-directory `verify-pack` CLI.
 
 ## Six-step trajectory
 
