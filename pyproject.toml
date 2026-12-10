@@ -1,0 +1,16 @@
+[build-system]
+requires = []
+build-backend = "build_wheel"
+backend-path = ["scripts"]
+
+[project]
+name = "executive-reporting-engine"
+version = "1.0.0"
+description = "Deterministic financial ledger reconciliation and board-ready PDF and Excel executive reporting engine"
+requires-python = ">=3.13,<3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+exec-report = "exec_report.cli:main"

@@ -1,0 +1,36 @@
+# Executive reporting engine
+
+The runtime uses CPython 3.13 and its standard library. Invoke `python3.13 -B -m exec_report` from a trusted source checkout or use the wheel's `exec-report` command. All four input/output paths are explicit.
+
+```sh
+exec-report validate-policy --policy policy.json
+exec-report reconcile --policy policy.json --ledger ledger.csv --budget budget.csv --out board-pack
+```
+
+## Input contract
+
+`policy.py` reads at most 256 KiB for a policy. It validates a closed JSON schema, rejects duplicate keys, checks strict scalar types and limits nesting to 16 containers. The policy chooses one currency, monthly or quarterly reporting periods, byte and row limits, and the display order of segments, regions and accounts. Its identity is the SHA-256 of compact sorted ASCII JSON. The receipt also binds the exact input bytes, so a whitespace change to a policy can change the receipt while preserving its policy identity.
+
+`ledger.py` validates CSV quote framing, column order and row width before admitting typed rows. Both inputs use bounded `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` descriptor reads and require regular files. Policy and CSV checkout files may be 0644 or 0664. UTF-8 decoding is strict. A BOM, NUL, duplicate identity, unrecognized dimension or period outside the window aborts the run. Actuals require a valid calendar date within the declared period. Budget keys are unique by period, account, segment and region.
+
+Use canonical signed amounts with exactly two decimal places and no surrounding whitespace. A negative amount represents a financial reversal. Negative zero, exponents, plus signs, currency symbols and thousands separators are invalid. Titles, labels and memos are checked for control characters, noncharacters and spreadsheet formula prefixes, including prefixes concealed by leading whitespace. Transaction IDs and dimensions have separate allowlisted token grammars.
+
+## Financial arithmetic
+
+`reconcile.py` aggregates signed integer cents by account, segment and region. Subtract contra revenue from gross revenue, subtract COGS to obtain gross profit, then subtract operating expense to obtain operating income. The same waterfall applies to current actuals, prior actuals and current budget. Positive costs represent deductions. A current budget row can contribute even when the tuple has no actuals. When complete budgets are required, a current actual tuple needs an explicit budget even if its entries sum to zero.
+
+Changes in revenue or profit are favorable when positive. Changes in contra revenue, COGS or operating expense are favorable when negative. Both variance columns use actual minus baseline. Basis points use Decimal at precision 50 and ROUND_HALF_EVEN at the whole basis point. All financial amounts and published ratios use integers, with JSON null for percentages whose denominator is zero or negative. No financial calculation uses float. The absolute cents threshold can trigger an alert even when no percentage exists. Either threshold is inclusive.
+
+The cross-foot check runs before returning the summary. For each of the seven headline lines it checks sums over every segment and separately every region for the three amount columns and both cent delta columns. Category totals reconcile to the accounts. It checks all three derived waterfall identities within each statement. Margins and percentage changes are computed from each slice's own totals. The material variance list retains distinct scopes and sorts by descending absolute cents, then scope and code.
+
+## Publication and operator boundary
+
+`publish.py` walks the output parent with directory descriptors and `O_NOFOLLOW`. It stages the canonical ASCII JSON summary and receipt with a final newline. Staging uses mode 0700 directories and exclusive, single-link, mode 0600 files. It re-reads each source under its original byte cap and compares length and SHA-256. A fresh directory descriptor is used to verify the exact inventory, file properties and contents. After file and directory fsyncs, Linux `renameat2(RENAME_NOREPLACE)` publishes the directory and the publisher fsyncs its parent. Choose a fresh output name on a local Linux x86_64 or aarch64 filesystem supporting these operations.
+
+The operator controls the policy, currency and category assignments, source parents, and the output filesystem. Keep source contents and names stable through publication. The three separate reads and rechecks do not constitute a transactional snapshot of an external system. Keep the destination parent protected from other writers, including processes running under the same UID. Protect receipts alongside their source records. The receipt binds the observed bytes and counts and contains no transaction detail or memo text.
+
+## Reproducibility
+
+Run `python3.13 -I -B scripts/verify_candidate.py`. Its private 0700 workspace under `/tmp` contains the test inputs, mutation copies, two wheel builds, a pip-free venv and the atomic candidate report. The gate prints its measurements before removing the workspace. The mutation runner requires assertion failures and zero errors, with clean suite controls on both sides.
+
+Use canonical sorted ASCII JSON, deterministic array order and SHA-256 over the resulting bytes. Normalize wheel entries to ZIP_STORED, the 1980-01-01 epoch and regular-file mode 0644, with RECORD last. Verify source and installed CLI output bytes on the same fixture. Gate both a 0022 working tree and a staged-index export under 0002 for Debian-style 0664 files and 0775 directories. Exclude clocks, directory enumeration order and system-dependent compression bytes from reproducibility pins. Subsequent workbook archives use ZIP_STORED, and PDF and PNG generators use deterministic uncompressed streams.
