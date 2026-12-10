@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 668">
+  <text x="28" y="53" font-family="sans-serif" font-size="30" font-weight="700" fill="#142f46" text-anchor="start">From journal to verified board pack</text>
+  <rect x="28" y="90" width="538" height="146" fill="#eef5f4" stroke="#587b80" stroke-width="2" />
+  <text x="52" y="136" font-family="sans-serif" font-size="22" font-weight="700" fill="#17374b" text-anchor="start">Reporting inputs</text>
+  <text x="52" y="173" font-family="sans-serif" font-size="14" font-weight="400" fill="#204756" text-anchor="start">Closed reporting policy</text>
+  <text x="52" y="206" font-family="monospace" font-size="14" font-weight="400" fill="#285050" text-anchor="start">General ledger and budget CSVs</text>
+  <rect x="634" y="90" width="538" height="146" fill="#eef5f4" stroke="#587b80" stroke-width="2" />
+  <text x="658" y="136" font-family="sans-serif" font-size="22" font-weight="700" fill="#17374b" text-anchor="start">Bounded ingestion</text>
+  <text x="658" y="173" font-family="sans-serif" font-size="14" font-weight="400" fill="#204756" text-anchor="start">O_NOFOLLOW descriptor reads</text>
+  <text x="658" y="206" font-family="monospace" font-size="14" font-weight="400" fill="#285050" text-anchor="start">Period cutoff and formula-prefix guard</text>
+  <rect x="634" y="292" width="538" height="146" fill="#eef5f4" stroke="#587b80" stroke-width="2" />
+  <text x="658" y="338" font-family="sans-serif" font-size="22" font-weight="700" fill="#17374b" text-anchor="start">Exact-cent reconciliation</text>
+  <text x="658" y="375" font-family="sans-serif" font-size="14" font-weight="400" fill="#204756" text-anchor="start">Seven-line P&amp;L waterfall and polarity variances</text>
+  <text x="658" y="408" font-family="monospace" font-size="14" font-weight="400" fill="#285050" text-anchor="start">Cross-foot headline, segments, regions and accounts</text>
+  <rect x="28" y="292" width="538" height="146" fill="#eef5f4" stroke="#587b80" stroke-width="2" />
+  <text x="52" y="338" font-family="sans-serif" font-size="22" font-weight="700" fill="#17374b" text-anchor="start">Board artifacts</text>
+  <text x="52" y="375" font-family="sans-serif" font-size="14" font-weight="400" fill="#204756" text-anchor="start">4-sheet ZIP_STORED XLSX and canonical JSON</text>
+  <text x="52" y="408" font-family="monospace" font-size="14" font-weight="400" fill="#285050" text-anchor="start">Multi-page vector PDF 1.4</text>
+  <rect x="28" y="494" width="538" height="146" fill="#eef5f4" stroke="#587b80" stroke-width="2" />
+  <text x="52" y="540" font-family="sans-serif" font-size="22" font-weight="700" fill="#17374b" text-anchor="start">Pre-stage read-back and publish</text>
+  <text x="52" y="577" font-family="sans-serif" font-size="14" font-weight="400" fill="#204756" text-anchor="start">Read XLSX and PDF back against the summary</text>
+  <text x="52" y="610" font-family="monospace" font-size="14" font-weight="400" fill="#285050" text-anchor="start">renameat2(RENAME_NOREPLACE) publication</text>
+  <rect x="634" y="494" width="538" height="146" fill="#eef5f4" stroke="#587b80" stroke-width="2" />
+  <text x="658" y="540" font-family="sans-serif" font-size="22" font-weight="700" fill="#17374b" text-anchor="start">Closed-directory verification</text>
+  <text x="658" y="577" font-family="sans-serif" font-size="14" font-weight="400" fill="#204756" text-anchor="start">verify-pack checks JSON, XLSX and PDF</text>
+  <text x="658" y="610" font-family="monospace" font-size="14" font-weight="400" fill="#285050" text-anchor="start">Optional policy binding and alert replay</text>
+  <line x1="567" y1="163" x2="620" y2="163" stroke="#137466" stroke-width="3" />
+  <path d="M 620 168 L 632 163 L 620 158 Z" fill="#137466" stroke="#137466" stroke-width="1" />
+  <line x1="903" y1="237" x2="903" y2="278" stroke="#137466" stroke-width="3" />
+  <path d="M 898 278 L 903 290 L 908 278 Z" fill="#137466" stroke="#137466" stroke-width="1" />
+  <line x1="633" y1="365" x2="580" y2="365" stroke="#137466" stroke-width="3" />
+  <path d="M 580 360 L 568 365 L 580 370 Z" fill="#137466" stroke="#137466" stroke-width="1" />
+  <line x1="297" y1="439" x2="297" y2="480" stroke="#137466" stroke-width="3" />
+  <path d="M 292 480 L 297 492 L 302 480 Z" fill="#137466" stroke="#137466" stroke-width="1" />
+  <line x1="567" y1="567" x2="620" y2="567" stroke="#137466" stroke-width="3" />
+  <path d="M 620 572 L 632 567 L 620 562 Z" fill="#137466" stroke="#137466" stroke-width="1" />
+</svg>

@@ -33,7 +33,7 @@ def run_test(tree, name):
 
 def control(tree):
     result = run_test(tree, "all")
-    if result["ran"] < 341 or any(result[k] for k in ("failures", "errors", "skipped")):
+    if result["ran"] < 395 or any(result[k] for k in ("failures", "errors", "skipped")):
         raise RuntimeError(f"clean control failed: {result}")
     return result["ran"]
 
@@ -43,7 +43,8 @@ def check_case(job):
     with tempfile.TemporaryDirectory(prefix="mutant-", dir=clean.parent) as temp:
         tree = Path(temp)
         copy_inputs(clean, tree)
-        path = tree / "exec_report" / (module + ".py")
+        relative = module if module.startswith("scripts/") else "exec_report/" + module
+        path = tree / (relative + ".py")
         source = path.read_text("utf-8")
         if before == after or source.count(before) != 1:
             return test, "mutation needs a unique source fragment"
@@ -67,7 +68,10 @@ def main():
     cases.extend(test_xlsx_pack.MUTATIONS)
     for suite in (test_pdf_pack, test_verify_pack, test_cli):
         cases.extend(suite.MUTATIONS)
-    if len(cases) < 148 or len(set(cases)) != len(cases):
+    from tests import test_architecture, test_release_candidate, test_stress
+    for suite in (test_stress, test_architecture, test_release_candidate):
+        cases.extend(suite.MUTATIONS)
+    if len(cases) < 190 or len(set(cases)) != len(cases):
         raise SystemExit("incomplete or duplicate mutation definitions")
     with tempfile.TemporaryDirectory(prefix="executive-mutations-", dir="/tmp") as temp:
         clean = Path(temp) / "control"

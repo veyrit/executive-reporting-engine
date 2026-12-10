@@ -1,0 +1,80 @@
+{
+  "format_version": 1,
+  "report_id": "q4-board",
+  "title": "Quarterly operating review",
+  "currency": "USD",
+  "period_mode": "quarterly",
+  "current_period": "2026-Q4",
+  "prior_period": "2026-Q3",
+  "require_complete_budget": true,
+  "variance_alert_bps": 700,
+  "variance_alert_cents": 100000,
+  "limits": {
+    "max_ledger_rows": 1000,
+    "max_ledger_bytes": 131072,
+    "max_budget_rows": 1000,
+    "max_budget_bytes": 131072
+  },
+  "segments": [
+    "enterprise",
+    "growth",
+    "partner"
+  ],
+  "regions": [
+    "americas",
+    "emea",
+    "apac"
+  ],
+  "accounts": [
+    {
+      "account_code": "platform",
+      "label": "Platform subscriptions",
+      "category": "gross_revenue"
+    },
+    {
+      "account_code": "services",
+      "label": "Implementation services",
+      "category": "gross_revenue"
+    },
+    {
+      "account_code": "support",
+      "label": "Support retainers",
+      "category": "gross_revenue"
+    },
+    {
+      "account_code": "refunds",
+      "label": "Customer refunds",
+      "category": "contra_revenue"
+    },
+    {
+      "account_code": "hosting",
+      "label": "Cloud hosting",
+      "category": "cogs"
+    },
+    {
+      "account_code": "delivery",
+      "label": "Delivery contractors",
+      "category": "cogs"
+    },
+    {
+      "account_code": "payroll",
+      "label": "Operations payroll",
+      "category": "operating_expense"
+    },
+    {
+      "account_code": "facilities",
+      "label": "Facilities",
+      "category": "operating_expense"
+    },
+    {
+      "account_code": "travel",
+      "label": "Field travel",
+      "category": "operating_expense"
+    },
+    {
+      "account_code": "pilot",
+      "label": "Pilot launch costs",
+      "category": "operating_expense"
+    }
+  ]
+}
